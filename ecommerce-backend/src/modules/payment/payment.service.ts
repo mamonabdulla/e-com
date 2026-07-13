@@ -1,31 +1,51 @@
-import { Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  InternalServerErrorException,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 
-import { Repository } from 'typeorm';
-
 import axios from 'axios';
+import { Repository } from 'typeorm';
 
 import { Order } from '../order/entities/order.entity';
 import { OrderStatus } from '../order/enums/order-status.enum';
+
+type PaymentCallbackData = {
+  value_a?: string;
+  tran_id?: string;
+  [key: string]: unknown;
+};
+
+type PaymentCustomer = {
+  name?: string;
+  email?: string;
+  phone?: string;
+};
+
+type SslCommerzResponse = {
+  status?: string;
+  failedreason?: string;
+  GatewayPageURL?: string;
+  [key: string]: unknown;
+};
 
 @Injectable()
 export class PaymentService {
   constructor(
     @InjectRepository(Order)
     private readonly orderRepository: Repository<Order>,
+
+    private readonly configService: ConfigService,
   ) {}
 
-  // ✅ PAYMENT SUCCESS
-  async handleSuccess(data: any) {
-    console.log('PAYMENT SUCCESS:', data);
+  async handleSuccess(data: PaymentCallbackData) {
+    const orderId = this.getOrderId(data);
 
-    // SSL sends value_a back
-    const orderId = Number(data.value_a);
-
-    const order =
-      await this.orderRepository.findOne({
-        where: { id: orderId },
-      });
+    const order = await this.orderRepository.findOne({
+      where: { id: orderId },
+    });
 
     if (!order) {
       return {
@@ -33,13 +53,15 @@ export class PaymentService {
       };
     }
 
-    // ✅ UPDATE ORDER
     order.paymentStatus = 'paid';
-
-    // ✅ FIXED
     order.status = OrderStatus.PAID;
 
-    order.transactionId = data.tran_id;
+    if (
+      typeof data.tran_id === 'string' &&
+      data.tran_id.trim()
+    ) {
+      order.transactionId = data.tran_id.trim();
+    }
 
     await this.orderRepository.save(order);
 
@@ -48,16 +70,12 @@ export class PaymentService {
     };
   }
 
-  // ❌ PAYMENT FAILED
-  async handleFail(data: any) {
-    console.log('PAYMENT FAILED:', data);
+  async handleFail(data: PaymentCallbackData) {
+    const orderId = this.getOrderId(data);
 
-    const orderId = Number(data.value_a);
-
-    const order =
-      await this.orderRepository.findOne({
-        where: { id: orderId },
-      });
+    const order = await this.orderRepository.findOne({
+      where: { id: orderId },
+    });
 
     if (!order) {
       return {
@@ -74,16 +92,12 @@ export class PaymentService {
     };
   }
 
-  // ⚪ PAYMENT CANCELLED
-  async handleCancel(data: any) {
-    console.log('PAYMENT CANCELLED:', data);
+  async handleCancel(data: PaymentCallbackData) {
+    const orderId = this.getOrderId(data);
 
-    const orderId = Number(data.value_a);
-
-    const order =
-      await this.orderRepository.findOne({
-        where: { id: orderId },
-      });
+    const order = await this.orderRepository.findOne({
+      where: { id: orderId },
+    });
 
     if (!order) {
       return {
@@ -100,82 +114,163 @@ export class PaymentService {
     };
   }
 
-  // 📡 IPN
-  async handleIPN(data: any) {
-    console.log('IPN received:', data);
+  async handleIPN(data: PaymentCallbackData) {
+    const orderId = data.value_a
+      ? Number(data.value_a)
+      : null;
 
     return {
       message: 'IPN received',
+      orderId:
+        orderId && Number.isInteger(orderId)
+          ? orderId
+          : null,
     };
   }
 
-  // 🚀 CREATE PAYMENT SESSION
   async createPaymentSession(
     orderId: number,
     amount: number,
-    customer: any,
+    customer: PaymentCustomer,
   ) {
-    const data = {
-      store_id: process.env.SSLC_STORE_ID || '',
+    if (!Number.isInteger(orderId) || orderId <= 0) {
+      throw new BadRequestException(
+        'A valid order ID is required',
+      );
+    }
 
-      store_passwd:
-        process.env.SSLC_STORE_PASS || '',
+    const totalAmount = Number(amount);
 
-      total_amount: amount.toString(),
+    if (
+      !Number.isFinite(totalAmount) ||
+      totalAmount <= 0
+    ) {
+      throw new BadRequestException(
+        'A valid payment amount is required',
+      );
+    }
 
-      currency: 'BDT',
+    const storeId =
+      this.getRequiredConfiguration('SSLC_STORE_ID');
 
-      tran_id: `ORDER-${orderId}-${Date.now()}`,
+    const storePassword =
+      this.getRequiredConfiguration('SSLC_STORE_PASS');
 
-      // ✅ FIXED
-      value_a: orderId.toString(),
-
-      success_url:
-        'http://localhost:3000/payment/success',
-
-      fail_url:
-        'http://localhost:3000/payment/fail',
-
-      cancel_url:
-        'http://localhost:3000/payment/cancel',
-
-      ipn_url:
-        'http://localhost:3000/payment/ipn',
-
-      cus_name: customer.name || '',
-
-      cus_email: customer.email || '',
-
-      cus_phone:
-        customer.phone || '0000000000',
-
-      cus_add1: 'Dhaka',
-
-      cus_city: 'Dhaka',
-
-      cus_country: 'Bangladesh',
-    };
-
-    const response = await axios.post(
-      'https://sandbox.sslcommerz.com/gwprocess/v4/api.php',
-
-      new URLSearchParams(data),
-
-      {
-        headers: {
-          'Content-Type':
-            'application/x-www-form-urlencoded',
-        },
-      },
+    const backendUrl = this.normalizeBaseUrl(
+      this.getRequiredConfiguration('BACKEND_URL'),
     );
 
-    return {
-      message: 'Payment session created',
+    const paymentData: Record<string, string> = {
+      store_id: storeId,
+      store_passwd: storePassword,
+      total_amount: totalAmount.toFixed(2),
+      currency: 'BDT',
+      tran_id: `ORDER-${orderId}-${Date.now()}`,
+      value_a: orderId.toString(),
 
-      gatewayUrl:
-        response.data.GatewayPageURL,
+      success_url: `${backendUrl}/payment/success`,
+      fail_url: `${backendUrl}/payment/fail`,
+      cancel_url: `${backendUrl}/payment/cancel`,
+      ipn_url: `${backendUrl}/payment/ipn`,
 
-      sslResponse: response.data,
+      cus_name: customer?.name?.trim() || 'Customer',
+      cus_email:
+        customer?.email?.trim() ||
+        'customer@example.com',
+      cus_phone:
+        customer?.phone?.trim() ||
+        '0000000000',
+
+      cus_add1: 'Dhaka',
+      cus_city: 'Dhaka',
+      cus_country: 'Bangladesh',
+
+      shipping_method: 'NO',
+      product_name: `Order ${orderId}`,
+      product_category: 'Ecommerce',
+      product_profile: 'general',
     };
+
+    try {
+      const response =
+        await axios.post<SslCommerzResponse>(
+          'https://sandbox.sslcommerz.com/gwprocess/v4/api.php',
+          new URLSearchParams(paymentData),
+          {
+            headers: {
+              'Content-Type':
+                'application/x-www-form-urlencoded',
+            },
+          },
+        );
+
+      const gatewayUrl =
+        response.data.GatewayPageURL;
+
+      if (
+        typeof gatewayUrl !== 'string' ||
+        !gatewayUrl.trim()
+      ) {
+        throw new InternalServerErrorException(
+          response.data.failedreason ||
+            'SSLCommerz did not return a payment URL',
+        );
+      }
+
+      return {
+        message: 'Payment session created',
+        gatewayUrl,
+        sslResponse: response.data,
+      };
+    } catch (error: unknown) {
+      if (
+        error instanceof
+        InternalServerErrorException
+      ) {
+        throw error;
+      }
+
+      console.error(
+        'SSLCommerz session creation failed:',
+        error,
+      );
+
+      throw new InternalServerErrorException(
+        'Unable to create payment session',
+      );
+    }
+  }
+
+  private getOrderId(
+    data: PaymentCallbackData,
+  ): number {
+    const orderId = Number(data.value_a);
+
+    if (!Number.isInteger(orderId) || orderId <= 0) {
+      throw new BadRequestException(
+        'Invalid payment order reference',
+      );
+    }
+
+    return orderId;
+  }
+
+  private getRequiredConfiguration(
+    key: string,
+  ): string {
+    const value =
+      this.configService.get<string>(key)?.trim();
+
+    if (!value) {
+      throw new InternalServerErrorException(
+        `${key} is not configured`,
+      );
+    }
+
+    return value;
+  }
+
+  private normalizeBaseUrl(url: string): string {
+    return url.replace(/\/+$/, '');
   }
 }

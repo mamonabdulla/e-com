@@ -1,20 +1,43 @@
 import {
-  Controller,
-  Post,
   Body,
+  Controller,
+  InternalServerErrorException,
+  Post,
   Res,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 
 import type { Response } from 'express';
+
 import { PaymentService } from './payment.service';
+
+type PaymentCustomer = {
+  name?: string;
+  email?: string;
+  phone?: string;
+};
+
+type InitiatePaymentBody = {
+  orderId: number;
+  amount: number;
+  customer: PaymentCustomer;
+};
+
+type PaymentCallbackBody = {
+  value_a?: string;
+  tran_id?: string;
+  [key: string]: unknown;
+};
 
 @Controller('payment')
 export class PaymentController {
-  constructor(private readonly paymentService: PaymentService) {}
+  constructor(
+    private readonly paymentService: PaymentService,
+    private readonly configService: ConfigService,
+  ) {}
 
-  // 🔵 INITIATE PAYMENT
   @Post('initiate')
-  async initiate(@Body() body: any) {
+  async initiate(@Body() body: InitiatePaymentBody) {
     return this.paymentService.createPaymentSession(
       body.orderId,
       body.amount,
@@ -22,48 +45,58 @@ export class PaymentController {
     );
   }
 
-  // 🟢 PAYMENT SUCCESS
   @Post('success')
   async success(
-    @Body() body: any,
-    @Res() res: Response,
+    @Body() body: PaymentCallbackBody,
+    @Res() response: Response,
   ) {
     await this.paymentService.handleSuccess(body);
 
-    return res.redirect(
-      'http://localhost:3001/payment/success',
+    return response.redirect(
+      `${this.getFrontendUrl()}/payment/success`,
     );
   }
 
-  // 🔴 PAYMENT FAILED
   @Post('fail')
   async fail(
-    @Body() body: any,
-    @Res() res: Response,
+    @Body() body: PaymentCallbackBody,
+    @Res() response: Response,
   ) {
     await this.paymentService.handleFail(body);
 
-    return res.redirect(
-      'http://localhost:3001/payment/fail',
+    return response.redirect(
+      `${this.getFrontendUrl()}/payment/fail`,
     );
   }
 
-  // ⚪ PAYMENT CANCEL
   @Post('cancel')
   async cancel(
-    @Body() body: any,
-    @Res() res: Response,
+    @Body() body: PaymentCallbackBody,
+    @Res() response: Response,
   ) {
     await this.paymentService.handleCancel(body);
 
-    return res.redirect(
-      'http://localhost:3001/payment/fail',
+    return response.redirect(
+      `${this.getFrontendUrl()}/payment/fail`,
     );
   }
 
-  // 📡 IPN
   @Post('ipn')
-  async ipn(@Body() body: any) {
+  async ipn(@Body() body: PaymentCallbackBody) {
     return this.paymentService.handleIPN(body);
+  }
+
+  private getFrontendUrl(): string {
+    const frontendUrl = this.configService
+      .get<string>('FRONTEND_URL')
+      ?.trim();
+
+    if (!frontendUrl) {
+      throw new InternalServerErrorException(
+        'FRONTEND_URL is not configured',
+      );
+    }
+
+    return frontendUrl.replace(/\/+$/, '');
   }
 }

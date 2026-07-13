@@ -1,23 +1,53 @@
 import { Module } from '@nestjs/common';
-import { TypeOrmModule } from '@nestjs/typeorm';
+import { ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
+import { TypeOrmModule } from '@nestjs/typeorm';
 
-import { AuthService } from './auth.service';
-import { AuthController } from './auth.controller';
 import { User } from '../user/entities/user.entity';
+import { AuthController } from './auth.controller';
+import { AuthService } from './auth.service';
 import { RolesGuard } from './guards/roles.guard';
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([User]),
-    JwtModule.register({
+
+    JwtModule.registerAsync({
       global: true,
-      secret: 'mysecretkey',
-      signOptions: { expiresIn: '1d' },
+      inject: [ConfigService],
+
+      useFactory: (configService: ConfigService) => {
+        const jwtSecret = configService
+          .get<string>('JWT_SECRET')
+          ?.trim();
+
+        if (!jwtSecret) {
+          throw new Error(
+            'JWT_SECRET is not configured',
+          );
+        }
+
+        return {
+          secret: jwtSecret,
+          signOptions: {
+            expiresIn: '1d' as const,
+          },
+        };
+      },
     }),
   ],
-  providers: [AuthService, RolesGuard],
-  controllers: [AuthController],
-  exports: [AuthService],
+
+  providers: [
+    AuthService,
+    RolesGuard,
+  ],
+
+  controllers: [
+    AuthController,
+  ],
+
+  exports: [
+    AuthService,
+  ],
 })
 export class AuthModule {}
