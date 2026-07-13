@@ -1,20 +1,30 @@
 import axios from 'axios';
 
+const apiUrl =
+  process.env.NEXT_PUBLIC_API_URL ??
+  'http://localhost:5000';
+
 const api = axios.create({
-  baseURL: 'http://localhost:3000', // your Nest backend
+  baseURL: apiUrl.replace(/\/+$/, ''),
+  headers: {
+    'Content-Type': 'application/json',
+  },
+  timeout: 15000,
 });
 
-// 👇 THIS is the important part
-api.interceptors.request.use((config) => {
-  if (typeof window !== 'undefined') {
-    const token = localStorage.getItem('token');
+api.interceptors.request.use(
+  (config) => {
+    if (typeof window !== 'undefined') {
+      const token = localStorage.getItem('token');
 
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
+      if (token) {
+        config.headers.Authorization = `Bearer ${token}`;
+      }
     }
-  }
 
-  return config;
-});
+    return config;
+  },
+  (error: unknown) => Promise.reject(error),
+);
 
 export default api;

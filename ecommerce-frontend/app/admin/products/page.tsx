@@ -1,114 +1,138 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import api from '@/services/api';
+import type { CSSProperties } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import api from '@/services/api';
+
+type Product = {
+  id: number;
+  name: string;
+  description?: string | null;
+  price: number;
+  stock: number;
+};
 
 export default function AdminProductsPage() {
   const router = useRouter();
 
-  const [products, setProducts] = useState<any[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
-  const fetchProducts = async () => {
+  const fetchProducts = useCallback(async (): Promise<void> => {
     try {
-      const res = await api.get('/product');
-      setProducts(res.data);
-    } catch (err) {
-      console.log(err);
+      setLoading(true);
+      setError('');
+
+      const response = await api.get<Product[]>('/product');
+      setProducts(response.data);
+    } catch (error: unknown) {
+      console.error('Failed to fetch products:', error);
+      setError('Failed to load products.');
     } finally {
       setLoading(false);
     }
-  };
-
-  useEffect(() => {
-    fetchProducts();
   }, []);
 
-  const deleteProduct = async (id: number) => {
+  useEffect(() => {
+    void fetchProducts();
+  }, [fetchProducts]);
+
+  const deleteProduct = async (id: number): Promise<void> => {
+    const confirmed = window.confirm(
+      'Are you sure you want to delete this product?',
+    );
+
+    if (!confirmed) {
+      return;
+    }
+
     try {
+      setError('');
+
       await api.delete(`/product/${id}`);
-      fetchProducts();
-    } catch (err) {
-      console.log(err);
-      alert('Failed to delete product');
+      await fetchProducts();
+    } catch (error: unknown) {
+      console.error('Failed to delete product:', error);
+      setError('Failed to delete product.');
     }
   };
 
   if (loading) {
     return (
       <div style={page}>
-        <p style={{ color: '#cbd5e1' }}>Loading products...</p>
+        <p style={loadingText}>Loading products...</p>
       </div>
     );
   }
 
   return (
     <div style={page}>
-      
-      {/* HEADER */}
+      {/* Header */}
       <div style={header}>
-        <h1 style={{ margin: 0, fontSize: '34px' }}>
-          📦 Products Management
-        </h1>
+        <h1 style={heading}>📦 Products Management</h1>
 
-        <p style={{ color: '#94a3b8', marginTop: '6px' }}>
-          Manage all store products
-        </p>
+        <p style={subheading}>Manage all store products</p>
       </div>
 
-      {/* TOP ACTION */}
+      {error && <div style={errorMessage}>{error}</div>}
+
+      {/* Top action */}
       <button
+        type="button"
         onClick={() => router.push('/admin/products/create')}
         style={addButton}
       >
         ➕ Add New Product
       </button>
 
-      {/* EMPTY STATE */}
+      {/* Empty state */}
       {products.length === 0 ? (
         <div style={empty}>
-          <h3>No products found</h3>
-          <p style={{ color: '#94a3b8' }}>
+          <h3 style={emptyHeading}>No products found</h3>
+
+          <p style={emptyText}>
             Start by adding your first product
           </p>
         </div>
       ) : (
         <div style={grid}>
           {products.map((product) => (
-            <div key={product.id} style={card}>
+            <article key={product.id} style={card}>
+              <h2 style={productName}>{product.name}</h2>
 
-              <h2 style={{ marginBottom: '8px' }}>
-                {product.name}
-              </h2>
-
-              <p style={desc}>
-                {product.description}
+              <p style={description}>
+                {product.description || 'No description available'}
               </p>
 
               <div style={infoRow}>
-                <span>💰 ${product.price}</span>
+                <span>💰 ${Number(product.price).toFixed(2)}</span>
                 <span>📦 Stock: {product.stock}</span>
               </div>
 
-              <div style={btnRow}>
+              <div style={buttonRow}>
                 <button
+                  type="button"
                   onClick={() =>
-                    router.push(`/admin/products/edit/${product.id}`)
+                    router.push(
+                      `/admin/products/edit/${product.id}`,
+                    )
                   }
-                  style={editBtn}
+                  style={editButton}
                 >
                   ✏️ Edit
                 </button>
 
                 <button
-                  onClick={() => deleteProduct(product.id)}
-                  style={deleteBtn}
+                  type="button"
+                  onClick={() => void deleteProduct(product.id)}
+                  style={deleteButton}
                 >
                   🗑 Delete
                 </button>
               </div>
-            </div>
+            </article>
           ))}
         </div>
       )}
@@ -116,9 +140,7 @@ export default function AdminProductsPage() {
   );
 }
 
-/* ================= STYLES ================= */
-
-const page = {
+const page: CSSProperties = {
   minHeight: '100vh',
   background: '#0f172a',
   color: 'white',
@@ -126,11 +148,34 @@ const page = {
   fontFamily: 'Arial, sans-serif',
 };
 
-const header = {
+const header: CSSProperties = {
   marginBottom: '25px',
 };
 
-const addButton = {
+const heading: CSSProperties = {
+  margin: 0,
+  fontSize: '34px',
+};
+
+const subheading: CSSProperties = {
+  color: '#94a3b8',
+  marginTop: '6px',
+};
+
+const loadingText: CSSProperties = {
+  color: '#cbd5e1',
+};
+
+const errorMessage: CSSProperties = {
+  padding: '12px 16px',
+  marginBottom: '20px',
+  background: '#7f1d1d',
+  color: '#fecaca',
+  border: '1px solid #ef4444',
+  borderRadius: '10px',
+};
+
+const addButton: CSSProperties = {
   padding: '12px 18px',
   borderRadius: '12px',
   border: 'none',
@@ -142,13 +187,14 @@ const addButton = {
   boxShadow: '0 4px 15px rgba(99,102,241,0.4)',
 };
 
-const grid = {
+const grid: CSSProperties = {
   display: 'grid',
-  gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
+  gridTemplateColumns:
+    'repeat(auto-fit, minmax(260px, 1fr))',
   gap: '20px',
 };
 
-const card = {
+const card: CSSProperties = {
   background: '#111827',
   border: '1px solid rgba(255,255,255,0.08)',
   borderRadius: '14px',
@@ -156,26 +202,33 @@ const card = {
   boxShadow: '0 10px 30px rgba(0,0,0,0.3)',
 };
 
-const desc = {
+const productName: CSSProperties = {
+  marginTop: 0,
+  marginBottom: '8px',
+};
+
+const description: CSSProperties = {
   color: '#94a3b8',
   fontSize: '13px',
   marginBottom: '12px',
 };
 
-const infoRow = {
+const infoRow: CSSProperties = {
   display: 'flex',
   justifyContent: 'space-between',
+  gap: '12px',
   color: '#cbd5e1',
   fontSize: '14px',
   marginBottom: '15px',
+  flexWrap: 'wrap',
 };
 
-const btnRow = {
+const buttonRow: CSSProperties = {
   display: 'flex',
   gap: '10px',
 };
 
-const editBtn = {
+const editButton: CSSProperties = {
   flex: 1,
   padding: '8px',
   borderRadius: '10px',
@@ -185,7 +238,7 @@ const editBtn = {
   cursor: 'pointer',
 };
 
-const deleteBtn = {
+const deleteButton: CSSProperties = {
   flex: 1,
   padding: '8px',
   borderRadius: '10px',
@@ -195,10 +248,19 @@ const deleteBtn = {
   cursor: 'pointer',
 };
 
-const empty = {
+const empty: CSSProperties = {
   padding: '40px',
   textAlign: 'center',
   background: '#111827',
   borderRadius: '12px',
   border: '1px solid rgba(255,255,255,0.08)',
+};
+
+const emptyHeading: CSSProperties = {
+  marginTop: 0,
+};
+
+const emptyText: CSSProperties = {
+  color: '#94a3b8',
+  marginBottom: 0,
 };

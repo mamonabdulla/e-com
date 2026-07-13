@@ -1,27 +1,25 @@
+import type { CSSProperties } from 'react';
+
 export default function PaymentSuccessPage() {
   return (
     <div style={page}>
       <div style={card}>
-        
         {/* ICON */}
         <div style={icon}>🎉</div>
 
         {/* TITLE */}
-        <h1 style={title}>
-          Payment Successful
-        </h1>
+        <h1 style={title}>Payment Successful</h1>
 
         {/* MESSAGE */}
         <p style={text}>
-          Your order has been placed successfully.  
+          Your order has been placed successfully.
+          <br />
           Thank you for shopping with us!
         </p>
 
         {/* BUTTON */}
         <a href="/" style={{ textDecoration: 'none' }}>
-          <button style={btn}>
-            Go Home
-          </button>
+          <button style={btn}>Go Home</button>
         </a>
       </div>
     </div>
@@ -30,7 +28,7 @@ export default function PaymentSuccessPage() {
 
 /* ================= STYLES ================= */
 
-const page = {
+const page: CSSProperties = {
   minHeight: '100vh',
   display: 'flex',
   justifyContent: 'center',
@@ -41,7 +39,7 @@ const page = {
   padding: '20px',
 };
 
-const card = {
+const card: CSSProperties = {
   width: '100%',
   maxWidth: '420px',
   background: '#111827',
@@ -51,25 +49,25 @@ const card = {
   textAlign: 'center',
 };
 
-const icon = {
+const icon: CSSProperties = {
   fontSize: '55px',
   marginBottom: '15px',
 };
 
-const title = {
+const title: CSSProperties = {
   fontSize: '26px',
   marginBottom: '10px',
   color: '#22c55e',
 };
 
-const text = {
+const text: CSSProperties = {
   color: '#94a3b8',
   fontSize: '14px',
   lineHeight: '1.6',
   marginBottom: '25px',
 };
 
-const btn = {
+const btn: CSSProperties = {
   width: '100%',
   padding: '14px',
   borderRadius: '10px',

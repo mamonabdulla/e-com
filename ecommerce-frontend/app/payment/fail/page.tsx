@@ -1,34 +1,30 @@
+import type { CSSProperties } from 'react';
+import Link from 'next/link';
+
 export default function PaymentFailPage() {
   return (
-    <div style={page}>
-      <div style={card}>
-        
-        {/* ICON */}
-        <div style={icon}>⚠️</div>
+    <main style={page}>
+      <section style={card}>
+        <div style={icon} aria-hidden="true">
+          ⚠️
+        </div>
 
-        {/* TITLE */}
         <h1 style={title}>Payment Failed</h1>
 
-        {/* MESSAGE */}
         <p style={text}>
-          Your payment could not be completed.  
-          Please try again or choose a different payment method.
+          Your payment could not be completed. Please try again or choose a
+          different payment method.
         </p>
 
-        {/* BUTTON */}
-        <a href="/checkout" style={{ textDecoration: 'none' }}>
-          <button style={btn}>
-            Try Again
-          </button>
-        </a>
-      </div>
-    </div>
+        <Link href="/checkout" style={tryAgainButton}>
+          Try Again
+        </Link>
+      </section>
+    </main>
   );
 }
 
-/* ================= STYLES ================= */
-
-const page = {
+const page: CSSProperties = {
   minHeight: '100vh',
   display: 'flex',
   justifyContent: 'center',
@@ -39,7 +35,7 @@ const page = {
   padding: '20px',
 };
 
-const card = {
+const card: CSSProperties = {
   width: '100%',
   maxWidth: '420px',
   background: '#111827',
@@ -47,32 +43,35 @@ const card = {
   borderRadius: '16px',
   padding: '35px',
   textAlign: 'center',
+  boxSizing: 'border-box',
 };
 
-const icon = {
+const icon: CSSProperties = {
   fontSize: '55px',
   marginBottom: '15px',
 };
 
-const title = {
+const title: CSSProperties = {
   fontSize: '26px',
+  marginTop: 0,
   marginBottom: '10px',
 };
 
-const text = {
+const text: CSSProperties = {
   color: '#94a3b8',
   fontSize: '14px',
-  lineHeight: '1.6',
+  lineHeight: 1.6,
   marginBottom: '25px',
 };
 
-const btn = {
+const tryAgainButton: CSSProperties = {
+  display: 'block',
   width: '100%',
   padding: '14px',
   borderRadius: '10px',
-  border: 'none',
   background: '#ef4444',
   color: 'white',
   fontWeight: 'bold',
-  cursor: 'pointer',
+  textDecoration: 'none',
+  boxSizing: 'border-box',
 };
